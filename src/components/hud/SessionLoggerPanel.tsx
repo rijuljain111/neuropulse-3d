@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ACTIVITY_PRESETS, type ActivityPresetKey } from '../../data/brainAtlas';
 import type {
+  AccuracyMetrics,
   ActivitySession,
   CloudSyncStatus,
   CognitiveIntensity,
@@ -27,6 +28,7 @@ import type {
   HabitPolarity,
   HabitSummary,
   LearningGoal,
+  NeuroTelemetry,
 } from '../../types/neuro';
 import { GoalsMLPanel } from './GoalsMLPanel';
 import { HabitsPanel } from './HabitsPanel';
@@ -36,6 +38,8 @@ interface SessionLoggerPanelProps {
   habits: HabitDefinition[];
   habitSummaries: HabitSummary[];
   habitPredictions: Record<string, HabitOutcomePrediction>;
+  accuracy: AccuracyMetrics;
+  telemetry: NeuroTelemetry;
   goals: LearningGoal[];
   syncStatus: CloudSyncStatus;
   selectedSessionId: string | null;
@@ -106,6 +110,8 @@ export function SessionLoggerPanel({
   habits,
   habitSummaries,
   habitPredictions,
+  accuracy,
+  telemetry,
   goals,
   syncStatus,
   selectedSessionId,
@@ -287,7 +293,15 @@ export function SessionLoggerPanel({
           habits={habits}
           habitSummaries={habitSummaries}
           habitPredictions={habitPredictions}
+          accuracy={accuracy}
+          telemetry={telemetry}
           goals={goals}
+          onStartCoachBlock={(taskName) => {
+            onChangeDraftTaskName(taskName);
+            setEntryPolarity('positive');
+            if (!isFocusTimerRunning) onToggleFocusTimer();
+            setActiveTab('log');
+          }}
           onAddGoal={onAddGoal}
           onLogGoalProgress={onLogGoalProgress}
           onDeleteGoal={onDeleteGoal}

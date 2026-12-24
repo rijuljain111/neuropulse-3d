@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { predictGoalCompletion, predictHabitOutcome } from '../habitML';
+import { generateNeuroCoachPlan } from '../neuroCoach';
 import { buildRagGroundedContext, retrieveNeuroEvidence } from '../neuroRag';
-import { computeHabitSummaries, DEFAULT_HABITS } from '../habits';
+import { computeAccuracyMetrics, computeHabitSummaries, DEFAULT_HABITS } from '../habits';
 import { classifyTaskLocal } from '../taskClassifier';
 import type { ActivitySession, LearningGoal } from '../../types/neuro';
 
@@ -137,5 +138,53 @@ describe('ML goal & habit forecasting', () => {
     expect(forecast.projectedHours30d).toBeGreaterThan(10);
     expect(forecast.projectedHours90d).toBeGreaterThan(30);
     expect(forecast.outcomeForecast).toContain('auditory-motor');
+  });
+
+  it('produces an agentic coach recovery plan when screen time exceeds positive time', () => {
+    const ref = new Date('2026-12-24T12:00:00');
+    const sessions: ActivitySession[] = [
+      {
+        id: 's1',
+        taskName: 'Studying',
+        durationMinutes: 30,
+        intensity: 'deep_flow',
+        timestamp: ref.toISOString(),
+        dateKey: '2026-12-24',
+        polarity: 'positive',
+        mapping: classifyTaskLocal('Studying'),
+      },
+      {
+        id: 'n1',
+        taskName: 'Screen Time',
+        durationMinutes: 90,
+        intensity: 'low',
+        timestamp: ref.toISOString(),
+        dateKey: '2026-12-24',
+        polarity: 'negative',
+        mapping: classifyTaskLocal('Screen Time'),
+      },
+    ];
+    const accuracy = computeAccuracyMetrics(DEFAULT_HABITS, sessions, ref);
+    const habitSummaries = computeHabitSummaries(DEFAULT_HABITS, sessions, ref);
+    const plan = generateNeuroCoachPlan({
+      accuracy,
+      telemetry: {
+        overallScore: 30,
+        scoreBreakdown: { volumeScore: 10, diversityScore: 10, consistencyScore: 10 },
+        hemisphereBalance: { leftPct: 74, rightPct: 26 },
+        activeBrodmannAreas: ['BA 9', 'BA 46'],
+        dominantNetwork: 'Central Executive (CEN)',
+        totalMinutes: 30,
+        deepFlowMinutes: 30,
+        sparkline: [],
+      },
+      habitSummaries,
+      goals: [],
+      now: ref,
+    });
+
+    expect(plan.headline.toLowerCase()).toContain('positive');
+    expect(plan.recommendedActions.length).toBeGreaterThanOrEqual(2);
+    expect(plan.reasoningSteps.length).toBeGreaterThanOrEqual(2);
   });
 });

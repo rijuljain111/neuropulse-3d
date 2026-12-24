@@ -4,26 +4,34 @@ import {
   BrainCircuit,
   Calendar,
   ExternalLink,
+  Play,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   TrendingUp,
 } from 'lucide-react';
 import { predictGoalCompletion } from '../../services/habitML';
+import { generateNeuroCoachPlan } from '../../services/neuroCoach';
 import { retrieveNeuroEvidence } from '../../services/neuroRag';
 import type {
+  AccuracyMetrics,
   GoalKind,
   HabitDefinition,
   HabitOutcomePrediction,
   HabitSummary,
   LearningGoal,
+  NeuroTelemetry,
 } from '../../types/neuro';
 
 interface GoalsMLPanelProps {
   habits: HabitDefinition[];
   habitSummaries: HabitSummary[];
   habitPredictions: Record<string, HabitOutcomePrediction>;
+  accuracy: AccuracyMetrics;
+  telemetry: NeuroTelemetry;
   goals: LearningGoal[];
+  onStartCoachBlock: (taskName: string) => void;
   onAddGoal: (input: {
     habitId?: string | null;
     title: string;
@@ -52,7 +60,10 @@ export function GoalsMLPanel({
   habits,
   habitSummaries,
   habitPredictions,
+  accuracy,
+  telemetry,
   goals,
+  onStartCoachBlock,
   onAddGoal,
   onLogGoalProgress,
   onDeleteGoal,
@@ -76,6 +87,17 @@ export function GoalsMLPanel({
   const ragResults = useMemo(
     () => retrieveNeuroEvidence({ query: ragQuery, topK: 3 }),
     [ragQuery],
+  );
+
+  const coachPlan = useMemo(
+    () =>
+      generateNeuroCoachPlan({
+        accuracy,
+        telemetry,
+        habitSummaries,
+        goals,
+      }),
+    [accuracy, telemetry, habitSummaries, goals],
   );
 
   const handleKindChange = (kind: GoalKind) => {
@@ -134,6 +156,58 @@ export function GoalsMLPanel({
 
   return (
     <div data-testid="goals-ml-panel" className="flex flex-col gap-3">
+      {/* Agentic Neuro Coach */}
+      <div
+        data-testid="agentic-neuro-coach"
+        className="rounded-xl border border-white/[0.1] bg-zinc-950/90 p-3"
+      >
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
+            <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+            Agentic Neuro Coach
+          </span>
+          <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+            Plan
+          </span>
+        </div>
+        <p className="text-[11px] font-medium text-emerald-300">
+          {coachPlan.headline}
+        </p>
+        <ul className="mt-1.5 space-y-1 text-[10px] leading-relaxed text-zinc-400">
+          {coachPlan.reasoningSteps.map((step, idx) => (
+            <li key={idx}>• {step}</li>
+          ))}
+        </ul>
+        <div className="mt-2.5 flex flex-col gap-1.5">
+          {coachPlan.recommendedActions.map((act) => (
+            <div
+              key={act.id}
+              className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/70 px-2.5 py-1.5"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[11px] font-medium text-zinc-100">
+                  {act.taskName}{' '}
+                  <span className="font-mono text-[10px] text-zinc-400">
+                    · {act.durationMinutes}m
+                  </span>
+                </div>
+                <div className="truncate text-[9px] text-zinc-500">
+                  {act.reason}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onStartCoachBlock(act.taskName)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md bg-zinc-100 px-2 py-1 text-[10px] font-medium text-zinc-950 hover:bg-white"
+              >
+                <Play className="h-2.5 w-2.5" />
+                Start
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Learning Goals Completion Predictor */}
       <div className="rounded-xl border border-violet-500/25 bg-[#04070f]/85 p-3">
         <div className="mb-2 flex items-center justify-between gap-2">

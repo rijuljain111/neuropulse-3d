@@ -85,6 +85,8 @@ export function App() {
             habits={habits}
             habitSummaries={habitSummaries}
             habitPredictions={habitPredictions}
+            accuracy={accuracyMetrics}
+            telemetry={telemetry}
             goals={goals}
             syncStatus={syncStatus}
             selectedSessionId={selectedSessionId}
