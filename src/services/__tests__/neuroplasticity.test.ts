@@ -6,7 +6,9 @@ import {
   clearNeuroStore,
   computePathwayStates,
   computeRegionStates,
+  computeSessionDecayFactor,
   computeTelemetry,
+  createDemoSessions,
   formatLocalDateKey,
   loadNeuroStore,
   saveNeuroStore,
@@ -37,17 +39,11 @@ describe('neuroplasticity engine & persistence', () => {
   });
 
   describe('localStorage seeding, roundtrip, corruption resilience & clearing', () => {
-    it('seeds Studying (60m) and Playing Guitar (30m) on first launch', () => {
+    it('starts calm and empty on first launch (no rainbow demo sessions)', () => {
       const store = loadNeuroStore();
       expect(store.version).toBe(1);
       expect(store.seeded).toBe(true);
-      expect(store.sessions).toHaveLength(2);
-      expect(store.sessions[0].taskName).toBe('Studying');
-      expect(store.sessions[0].durationMinutes).toBe(60);
-      expect(store.sessions[0].intensity).toBe('deep_flow');
-      expect(store.sessions[1].taskName).toBe('Playing Guitar');
-      expect(store.sessions[1].durationMinutes).toBe(30);
-      expect(store.sessions[1].intensity).toBe('deep_flow');
+      expect(store.sessions).toEqual([]);
 
       expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
     });
@@ -67,8 +63,8 @@ describe('neuroplasticity engine & persistence', () => {
 
       localStorage.setItem(STORAGE_KEY, '{corrupt-json!!!');
       const recovered = loadNeuroStore();
-      expect(recovered.sessions).toHaveLength(2);
-      expect(recovered.sessions[0].taskName).toBe('Studying');
+      expect(recovered.sessions).toEqual([]);
+      expect(recovered.seeded).toBe(true);
     });
 
     it('persists empty sessions with seeded=true on clearNeuroStore so reload stays cleared', () => {
@@ -130,15 +126,50 @@ describe('neuroplasticity engine & persistence', () => {
       expect(repeatedFlow.dlpfc_left.sessionCount).toBe(3);
       expect(repeatedFlow.dlpfc_left.synapticStrength).toBeLessThanOrEqual(3.0);
 
+      const flowSession = makeSession('f1', 'Studying', 30, 'deep_flow', today);
       const flowInspected = computeRegionStates(
-        [makeSession('f1', 'Studying', 30, 'deep_flow', today)],
-        [makeSession('f1', 'Studying', 30, 'deep_flow', today)],
+        [flowSession],
+        [flowSession],
+        null,
+        { ignoreDecay: true },
       );
       const pathways = computePathwayStates(flowInspected);
       expect(pathways.slf_left.active).toBe(true);
       expect(pathways.slf_left.strength).toBeGreaterThan(0.15);
       expect(pathways.slf_left.strength).toBeLessThanOrEqual(2.5);
       expect(pathways.corticospinal_right.active).toBe(false);
+    });
+
+    it('cools acute activation back to resting baseline after several hours while preserving LTP', () => {
+      const now = new Date('2026-12-24T18:00:00.000Z');
+      const freshSession: ActivitySession = {
+        ...makeSession('fresh', 'Studying', 60, 'deep_flow', '2026-12-24'),
+        timestamp: now.toISOString(),
+      };
+      const twoHoursAgo: ActivitySession = {
+        ...makeSession('two-hr', 'Studying', 60, 'deep_flow', '2026-12-24'),
+        timestamp: new Date(now.getTime() - 2 * 3_600_000).toISOString(),
+      };
+      const tenHoursAgo: ActivitySession = {
+        ...makeSession('ten-hr', 'Studying', 60, 'deep_flow', '2026-12-24'),
+        timestamp: new Date(now.getTime() - 10 * 3_600_000).toISOString(),
+      };
+
+      expect(computeSessionDecayFactor(freshSession, now)).toBeCloseTo(1, 2);
+      expect(computeSessionDecayFactor(twoHoursAgo, now)).toBeCloseTo(0.5, 2);
+      expect(computeSessionDecayFactor(tenHoursAgo, now)).toBe(0);
+
+      const cooled = computeRegionStates([tenHoursAgo], [tenHoursAgo], null, {
+        now,
+      });
+      expect(cooled.dlpfc_left.currentActivation).toBe(0);
+      expect(cooled.dlpfc_left.synapticStrength).toBeGreaterThan(0.15);
+
+      const replayed = computeRegionStates([tenHoursAgo], [tenHoursAgo], null, {
+        ignoreDecay: true,
+        now,
+      });
+      expect(replayed.dlpfc_left.currentActivation).toBeGreaterThan(0.8);
     });
   });
 
@@ -195,11 +226,11 @@ describe('neuroplasticity engine & persistence', () => {
     });
 
     it('separates single-session telemetry/activation from cumulative LTP and supports Focus Timer previewMapping', () => {
-      const store = loadNeuroStore();
-      const [studying, guitar] = store.sessions;
+      const demoSessions = createDemoSessions();
+      const [studying, guitar] = demoSessions;
 
-      const studyingTel = computeTelemetry(store.sessions, [studying]);
-      const guitarTel = computeTelemetry(store.sessions, [guitar]);
+      const studyingTel = computeTelemetry(demoSessions, [studying]);
+      const guitarTel = computeTelemetry(demoSessions, [guitar]);
 
       expect(studyingTel.hemisphereBalance.leftPct).toBeGreaterThan(
         guitarTel.hemisphereBalance.leftPct,
@@ -207,8 +238,12 @@ describe('neuroplasticity engine & persistence', () => {
       expect(studyingTel.dominantNetwork).toBe('Central Executive (CEN)');
       expect(guitarTel.dominantNetwork).toBe('Sensorimotor');
 
-      const studyingRegions = computeRegionStates(store.sessions, [studying]);
-      const combinedRegions = computeRegionStates(store.sessions, store.sessions);
+      const studyingRegions = computeRegionStates(demoSessions, [studying], null, {
+        ignoreDecay: true,
+      });
+      const combinedRegions = computeRegionStates(demoSessions, demoSessions, null, {
+        ignoreDecay: true,
+      });
 
       expect(studyingRegions.cerebellum.currentActivation).toBe(0);
       expect(combinedRegions.cerebellum.currentActivation).toBeGreaterThan(0.9);

@@ -102,6 +102,27 @@ export function saveNeuroStore(store: PersistedNeuroStore): void {
   }
 }
 
+export const ACTIVATION_HALF_LIFE_HOURS = 2.0;
+const ACTIVATION_DECAY_FLOOR = 0.08;
+
+/**
+ * Models physiological cooling after an activity ends: acute cortical
+ * activation peaks immediately (1.0), halves every 2 hours, and returns to
+ * calm resting baseline (0) once it drops below 8% (~7.3 hours).
+ * Cumulative LTP (`synapticStrength`) remains preserved long-term.
+ */
+export function computeSessionDecayFactor(
+  session: ActivitySession,
+  now: Date = new Date(),
+): number {
+  const ts = Date.parse(session.timestamp);
+  if (!Number.isFinite(ts)) return 0;
+  const ageHours = (now.getTime() - ts) / 3_600_000;
+  if (ageHours <= 0) return 1;
+  const factor = Math.exp((-Math.LN2 * ageHours) / ACTIVATION_HALF_LIFE_HOURS);
+  return factor < ACTIVATION_DECAY_FLOOR ? 0 : factor;
+}
+
 export function loadNeuroStore(): PersistedNeuroStore {
   try {
     if (typeof localStorage !== 'undefined') {
@@ -125,16 +146,16 @@ export function loadNeuroStore(): PersistedNeuroStore {
       }
     }
   } catch {
-    // Corrupt JSON or inaccessible localStorage falls back to demo sessions
+    // Corrupt JSON or inaccessible localStorage falls back to calm resting state
   }
 
-  const fallback: PersistedNeuroStore = {
+  const resting: PersistedNeuroStore = {
     version: 1,
-    sessions: createDemoSessions(),
+    sessions: [],
     seeded: true,
   };
-  saveNeuroStore(fallback);
-  return fallback;
+  saveNeuroStore(resting);
+  return resting;
 }
 
 export function clearNeuroStore(): PersistedNeuroStore {
@@ -187,9 +208,12 @@ export function computeRegionStates(
   allSessions: ActivitySession[],
   inspectedSessions: ActivitySession[],
   previewMapping?: TaskMappingResult | null,
+  options?: { ignoreDecay?: boolean; now?: Date },
 ): Record<BrainRegionId, RegionNeuroState> {
   const { strengths, counts } = computeCumulativeSynapticStrengths(allSessions);
   const states = {} as Record<BrainRegionId, RegionNeuroState>;
+  const now = options?.now ?? new Date();
+  const ignoreDecay = options?.ignoreDecay ?? false;
 
   for (const region of BRAIN_REGION_LIST) {
     const id = region.id;
@@ -206,8 +230,11 @@ export function computeRegionStates(
     } else {
       let bestWeight = 0;
       for (const session of inspectedSessions) {
-        const w = session.mapping?.regionWeights?.[id] ?? 0;
-        if (w > bestWeight && Number.isFinite(w)) {
+        const rawW = session.mapping?.regionWeights?.[id] ?? 0;
+        if (rawW <= 0 || !Number.isFinite(rawW)) continue;
+        const decay = ignoreDecay ? 1 : computeSessionDecayFactor(session, now);
+        const w = rawW * decay;
+        if (w > bestWeight) {
           bestWeight = w;
           const r = session.mapping?.regionRationales?.[id];
           if (typeof r === 'string' && r.trim().length > 0) {

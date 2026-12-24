@@ -230,9 +230,18 @@ export function useNeuroState(): NeuroStateApi {
   const [isFocusTimerRunning, setIsFocusTimerRunning] =
     useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const [decayClock, setDecayClock] = useState<number>(() => Date.now());
 
   const remoteEnabled = isRemoteSyncEnabled();
   const suppressReloadRef = useRef<boolean>(false);
+
+  // Tick every 60s so acute brain activation cools naturally back to resting baseline.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setDecayClock(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const pullFromSupabase = useCallback(async (isInitial: boolean) => {
     if (!remoteEnabled) return;
@@ -321,8 +330,12 @@ export function useNeuroState(): NeuroStateApi {
   }, [isFocusTimerRunning, inspectedSessions.length, draftTaskName]);
 
   const regionStates = useMemo(
-    () => computeRegionStates(sessions, inspectedSessions, previewMapping),
-    [sessions, inspectedSessions, previewMapping],
+    () =>
+      computeRegionStates(sessions, inspectedSessions, previewMapping, {
+        ignoreDecay: selectedSessionId !== null,
+        now: new Date(decayClock),
+      }),
+    [sessions, inspectedSessions, previewMapping, selectedSessionId, decayClock],
   );
 
   const pathwayStates = useMemo(

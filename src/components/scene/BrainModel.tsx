@@ -69,6 +69,43 @@ function collectMeshesFromRoot(
   });
 }
 
+const FRESNEL_VERTEX_SHADER = `
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDirWorld;
+
+  void main() {
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vNormalWorld = normalize(mat3(modelMatrix) * normal);
+    vViewDirWorld = normalize(cameraPosition - worldPos.xyz);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const FRESNEL_FRAGMENT_SHADER = `
+  uniform vec3 uRimColor;
+  uniform vec3 uCoreColor;
+  uniform float uPower;
+  uniform float uOpacity;
+
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDirWorld;
+
+  void main() {
+    float ndotv = abs(dot(normalize(vNormalWorld), normalize(vViewDirWorld)));
+    float fresnel = pow(1.0 - clamp(ndotv, 0.0, 1.0), uPower);
+    float ridge = smoothstep(0.18, 0.92, fresnel);
+    vec3 color = mix(uCoreColor, uRimColor, ridge);
+    float alpha = mix(0.035, uOpacity, ridge);
+    gl_FragColor = vec4(color, alpha);
+  }
+`;
+
+function mapAccentColor(hex: '#00f0ff' | '#a855f7' | '#fbbf24'): string {
+  if (hex === '#a855f7') return '#a78bfa';
+  if (hex === '#fbbf24') return '#f59e0b';
+  return '#22d3ee';
+}
+
 function BrainMeshesView({
   geometries,
   regionStates,
@@ -80,6 +117,31 @@ function BrainMeshesView({
   const materialRefs = useRef<Partial<Record<BrainRegionId, THREE.MeshPhysicalMaterial>>>({});
   const selectionRingRef = useRef<THREE.Mesh>(null);
 
+  const fresnelMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: FRESNEL_VERTEX_SHADER,
+        fragmentShader: FRESNEL_FRAGMENT_SHADER,
+        uniforms: {
+          uRimColor: { value: new THREE.Color('#7dd3fc') },
+          uCoreColor: { value: new THREE.Color('#0c1b33') },
+          uPower: { value: 2.35 },
+          uOpacity: { value: 0.42 },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.FrontSide,
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      fresnelMaterial.dispose();
+    };
+  }, [fresnelMaterial]);
+
   useEffect(() => {
     document.body.style.cursor = hoveredRegionId ? 'pointer' : 'auto';
     return () => {
@@ -87,7 +149,7 @@ function BrainMeshesView({
     };
   }, [hoveredRegionId]);
 
-  // Smooth HDR glow + Focus Timer real-time pulsing
+  // Smooth HDR glow + Focus Timer real-time pulsing; calm monochrome when dormant
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
 
@@ -99,34 +161,34 @@ function BrainMeshesView({
       const state = regionStates[id];
       const activation = state?.currentActivation ?? 0;
       const synapticStrength = state?.synapticStrength ?? 0.15;
-      const isActive = activation > 0;
+      const isActive = activation > 0.01;
       const isSelected = selectedRegionId === id;
       const isHovered = hoveredRegionId === id;
 
       let emissiveIntensity: number;
       if (isActive) {
         emissiveIntensity =
-          1.15 + activation * 1.45 + Math.min(synapticStrength, 2) * 0.25;
+          0.22 + activation * 1.1 + Math.min(synapticStrength, 2) * 0.12;
         if (isFocusTimerRunning) {
-          emissiveIntensity += 0.45 * Math.sin(t * 4.5);
+          emissiveIntensity += 0.28 * Math.sin(t * 3.8);
         }
       } else {
-        emissiveIntensity = region.isSubcortical ? 0.16 : 0.08;
+        emissiveIntensity = region.isSubcortical ? 0.025 : 0.0;
       }
 
       if (isSelected) {
-        emissiveIntensity = Math.max(emissiveIntensity + 0.65, 1.35);
+        emissiveIntensity = Math.max(emissiveIntensity + 0.45, 0.85);
       } else if (isHovered) {
-        emissiveIntensity = Math.max(emissiveIntensity + 0.35, 0.95);
+        emissiveIntensity = Math.max(emissiveIntensity + 0.25, 0.55);
       }
 
-      mat.emissiveIntensity = Math.max(0.05, emissiveIntensity);
+      mat.emissiveIntensity = Math.max(0.0, emissiveIntensity);
     }
 
     if (selectionRingRef.current) {
-      const s = 1 + 0.08 * Math.sin(t * 3.6);
+      const s = 1 + 0.06 * Math.sin(t * 3.2);
       selectionRingRef.current.scale.set(s, s, s);
-      selectionRingRef.current.rotation.z = t * 0.65;
+      selectionRingRef.current.rotation.z = t * 0.55;
     }
   });
 
@@ -181,34 +243,29 @@ function BrainMeshesView({
       onPointerMove={handlePointerMove}
       onPointerOut={handlePointerOut}
     >
-      {/* Translucent glassmorphic cortical shell + wireframe accent (raycast disabled) */}
+      {/* Sculpted dark frosted cortex + GLSL Fresnel silhouette rim glow (no fishnet wireframe) */}
       {geometries.shells.map(({ name, geometry }) => (
         <group key={name}>
           <mesh name={name} geometry={geometry} raycast={NOOP_RAYCAST} renderOrder={4}>
             <meshPhysicalMaterial
-              color="#10203a"
-              opacity={0.16}
+              color="#0d1b2e"
+              opacity={0.28}
               transparent
               depthWrite={false}
-              roughness={0.18}
-              metalness={0.05}
-              clearcoat={0.9}
-              clearcoatRoughness={0.15}
-              emissive="#0ea5e9"
-              emissiveIntensity={0.08}
+              roughness={0.48}
+              metalness={0.12}
+              clearcoat={0.35}
+              clearcoatRoughness={0.4}
               side={THREE.FrontSide}
             />
           </mesh>
-          <mesh name={`${name}_wireframe`} geometry={geometry} raycast={NOOP_RAYCAST} renderOrder={5}>
-            <meshBasicMaterial
-              color="#38bdf8"
-              opacity={0.055}
-              transparent
-              depthWrite={false}
-              wireframe
-              toneMapped={false}
-            />
-          </mesh>
+          <mesh
+            name={`${name}_fresnel`}
+            geometry={geometry}
+            material={fresnelMaterial}
+            raycast={NOOP_RAYCAST}
+            renderOrder={5}
+          />
         </group>
       ))}
 
@@ -220,29 +277,30 @@ function BrainMeshesView({
         const state = regionStates[region.id];
         const activation = state?.currentActivation ?? 0;
         const synapticStrength = state?.synapticStrength ?? 0.15;
-        const isActive = activation > 0;
+        const isActive = activation > 0.01;
         const isSelected = selectedRegionId === region.id;
         const isHovered = hoveredRegionId === region.id;
+        const accentColor = mapAccentColor(region.color);
 
         const baseOpacity = isActive
           ? region.isSubcortical
-            ? 0.84 + activation * 0.14
-            : 0.6 + activation * 0.3
+            ? 0.38 + activation * 0.5
+            : 0.16 + activation * 0.56
           : region.isSubcortical
-            ? 0.38
-            : 0.09;
+            ? 0.24
+            : 0.015;
 
         const opacity = isSelected
-          ? Math.max(baseOpacity, 0.88)
+          ? Math.max(baseOpacity, 0.78)
           : isHovered
-            ? Math.max(baseOpacity, 0.52)
+            ? Math.max(baseOpacity, 0.42)
             : baseOpacity;
 
         const initialEmissiveIntensity = isActive
-          ? 1.15 + activation * 1.45 + Math.min(synapticStrength, 2) * 0.25
+          ? 0.22 + activation * 1.1 + Math.min(synapticStrength, 2) * 0.12
           : region.isSubcortical
-            ? 0.16
-            : 0.08;
+            ? 0.025
+            : 0.0;
 
         return (
           <mesh
@@ -260,16 +318,16 @@ function BrainMeshesView({
                   delete materialRefs.current[region.id];
                 }
               }}
-              color={isActive || isSelected ? region.color : region.isSubcortical ? '#1e293b' : '#0f172a'}
-              emissive={region.color}
+              color={isActive || isSelected || isHovered ? accentColor : region.isSubcortical ? '#1e2f4a' : '#112036'}
+              emissive={isActive || isSelected || isHovered ? accentColor : '#0f172a'}
               emissiveIntensity={initialEmissiveIntensity}
-              roughness={region.isSubcortical ? 0.26 : 0.34}
+              roughness={region.isSubcortical ? 0.34 : 0.42}
               metalness={0.08}
-              clearcoat={isActive ? 0.55 : 0.2}
+              clearcoat={isActive ? 0.35 : 0.1}
               transparent
               opacity={opacity}
-              depthWrite={region.isSubcortical || isActive || isSelected}
-              toneMapped={false}
+              depthWrite={region.isSubcortical || (isActive && activation > 0.35) || isSelected}
+              toneMapped={!isActive}
             />
           </mesh>
         );

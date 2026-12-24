@@ -13,8 +13,8 @@ const NOOP_RAYCAST = (): void => {
   // Intentionally disabled so pathways and impulse beads never block region selection
 };
 
-const SHARED_IMPULSE_SPHERE = new THREE.SphereGeometry(0.017, 10, 10);
-const BEAD_OFFSETS = [0, 0.333, 0.666];
+const SHARED_IMPULSE_SPHERE = new THREE.SphereGeometry(0.0095, 10, 10);
+const BEAD_OFFSETS = [0, 0.5];
 
 interface PathwayItemProps {
   pathway: NeuralPathway;
@@ -26,7 +26,7 @@ interface PathwayItemProps {
 function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItemProps) {
   const active = state?.active ?? false;
   const strength = state?.strength ?? 0.15;
-  const pulseSpeed = state?.pulseSpeed ?? 0.4;
+  const pulseSpeed = state?.pulseSpeed ?? 0.35;
 
   const curve = useMemo(() => {
     const start = new THREE.Vector3(...BRAIN_REGIONS[pathway.from].position);
@@ -39,14 +39,13 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
     return new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
   }, [pathway]);
 
-  // Quantize radius slightly so TubeGeometry only rebuilds on meaningful LTP strength changes
   const radius = useMemo(() => {
-    if (!active) return 0.004;
-    return Number((0.006 + strength * 0.008).toFixed(4));
+    if (!active) return 0.0022;
+    return Number((0.0034 + Math.min(strength, 2.5) * 0.0026).toFixed(4));
   }, [active, strength]);
 
   const tubeGeometry = useMemo(() => {
-    return new THREE.TubeGeometry(curve, 44, radius, 8, false);
+    return new THREE.TubeGeometry(curve, 44, radius, 6, false);
   }, [curve, radius]);
 
   useEffect(() => {
@@ -55,9 +54,15 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
     };
   }, [tubeGeometry]);
 
-  const hdrImpulseColor = useMemo(() => {
-    return new THREE.Color(pathway.color).multiplyScalar(2.6);
+  const accentColor = useMemo(() => {
+    if (pathway.color === '#a855f7') return '#a78bfa';
+    if (pathway.color === '#fbbf24') return '#f59e0b';
+    return '#22d3ee';
   }, [pathway.color]);
+
+  const hdrImpulseColor = useMemo(() => {
+    return new THREE.Color(accentColor).multiplyScalar(1.9);
+  }, [accentColor]);
 
   const tubeMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const beadRefs = useRef<Array<THREE.Mesh | null>>([]);
@@ -68,15 +73,15 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
     const t = clock.getElapsedTime();
 
     if (tubeMatRef.current) {
-      const baseIntensity = active ? 1.4 + strength * 0.45 : 0.1;
+      const baseIntensity = active ? 0.85 + Math.min(strength, 2.0) * 0.25 : 0.02;
       const focusBoost =
-        active && isFocusTimerRunning ? 0.35 * Math.sin(t * 4.2 + index * 0.6) : 0;
-      tubeMatRef.current.emissiveIntensity = Math.max(0.08, baseIntensity + focusBoost);
+        active && isFocusTimerRunning ? 0.28 * Math.sin(t * 4.0 + index * 0.5) : 0;
+      tubeMatRef.current.emissiveIntensity = Math.max(0.02, baseIntensity + focusBoost);
     }
 
     if (!active) return;
 
-    const effectiveSpeed = pulseSpeed * (isFocusTimerRunning ? 1.85 : 1.0);
+    const effectiveSpeed = pulseSpeed * (isFocusTimerRunning ? 1.7 : 1.0);
     phaseRef.current = (phaseRef.current + Math.min(delta, 0.1) * effectiveSpeed) % 1;
 
     for (let b = 0; b < BEAD_OFFSETS.length; b++) {
@@ -86,9 +91,8 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
       curve.getPointAt(u, scratchPos);
       mesh.position.copy(scratchPos);
 
-      // Gentle scale taper near endpoints and swell with strength
-      const edgeEnv = 0.65 + 0.45 * Math.sin(Math.PI * u);
-      const scale = edgeEnv * (0.85 + Math.min(strength, 2.5) * 0.22);
+      const edgeEnv = 0.55 + 0.55 * Math.sin(Math.PI * u);
+      const scale = edgeEnv * (0.85 + Math.min(strength, 2.5) * 0.15);
       mesh.scale.setScalar(scale);
     }
   });
@@ -98,15 +102,15 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
       <mesh geometry={tubeGeometry} raycast={NOOP_RAYCAST} renderOrder={2}>
         <meshStandardMaterial
           ref={tubeMatRef}
-          color={active ? pathway.color : '#1e293b'}
-          emissive={pathway.color}
-          emissiveIntensity={active ? 1.4 + strength * 0.45 : 0.1}
-          roughness={0.3}
+          color={active ? accentColor : '#334155'}
+          emissive={active ? accentColor : '#1e293b'}
+          emissiveIntensity={active ? 0.85 + Math.min(strength, 2.0) * 0.25 : 0.02}
+          roughness={0.35}
           metalness={0.1}
           transparent
-          opacity={active ? Math.min(0.92, 0.48 + strength * 0.2) : 0.14}
+          opacity={active ? Math.min(0.8, 0.36 + strength * 0.15) : 0.06}
           depthWrite={false}
-          toneMapped={false}
+          toneMapped={!active}
         />
       </mesh>
 
@@ -124,7 +128,7 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
             <meshBasicMaterial
               color={hdrImpulseColor}
               transparent
-              opacity={0.95}
+              opacity={0.92}
               depthWrite={false}
               toneMapped={false}
             />
