@@ -151,6 +151,26 @@ export interface AccuracyMetrics {
   dailySeries: DailyBalancePoint[];
 }
 
+export interface HabitDailyAvgItem {
+  id: string;
+  name: string;
+  polarity: HabitPolarity;
+  total7dMinutes: number;
+  dailyAvgMinutes: number;
+  activeDayAvgMinutes: number;
+  activeDays: number;
+}
+
+export interface PolarityDailyAverageSummary {
+  polarity: HabitPolarity;
+  total7dMinutes: number;
+  dailyAvg7d: number;
+  activeDayAvg: number;
+  activeDays: number;
+  dailyPoints: Array<{ dateKey: string; label: string; minutes: number }>;
+  habits: HabitDailyAvgItem[];
+}
+
 export interface HabitDayStatus {
   dateKey: string;
   label: string;

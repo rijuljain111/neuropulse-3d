@@ -4,6 +4,7 @@ import {
   computeAccuracyMetrics,
   computeHabitStreak,
   computeHabitSummaries,
+  computePolarityDailyAverages,
   DEFAULT_HABITS,
   doesSessionMatchHabit,
   getLast7DateKeys,
@@ -129,5 +130,31 @@ describe('habits service', () => {
     expect(metrics.todayAccuracyPct).toBeGreaterThan(0);
     expect(metrics.todayAccuracyPct).toBeLessThanOrEqual(100);
     expect(metrics.dailySeries).toHaveLength(7);
+  });
+
+  it('computes 7-day daily averages and per-habit breakdowns for positive and negative habits', () => {
+    const ref = new Date('2026-12-24T12:00:00');
+    const sessions: ActivitySession[] = [
+      { ...makeSession('p1', 'Studying', '2026-12-24', 70), polarity: 'positive' },
+      { ...makeSession('p2', 'Swimming', '2026-12-22', 70), polarity: 'positive' },
+      { ...makeSession('n1', 'Screen Time', '2026-12-24', 42), polarity: 'negative' },
+      { ...makeSession('n2', 'Screen Time', '2026-12-23', 28), polarity: 'negative' },
+    ];
+
+    const posAvg = computePolarityDailyAverages(DEFAULT_HABITS, sessions, 'positive', ref);
+    const negAvg = computePolarityDailyAverages(DEFAULT_HABITS, sessions, 'negative', ref);
+
+    expect(posAvg.total7dMinutes).toBe(140);
+    expect(posAvg.dailyAvg7d).toBe(20);
+    expect(posAvg.activeDays).toBe(2);
+    expect(posAvg.activeDayAvg).toBe(70);
+    expect(posAvg.habits[0].dailyAvgMinutes).toBe(10);
+
+    expect(negAvg.total7dMinutes).toBe(70);
+    expect(negAvg.dailyAvg7d).toBe(10);
+    expect(negAvg.activeDays).toBe(2);
+    expect(negAvg.activeDayAvg).toBe(35);
+    expect(negAvg.habits[0].name).toBe('Screen Time');
+    expect(negAvg.habits[0].dailyAvgMinutes).toBe(10);
   });
 });

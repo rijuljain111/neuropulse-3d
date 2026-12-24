@@ -59,7 +59,7 @@ export function TelemetryPanel({
   return (
     <aside
       aria-label="Habit Balance, Accuracy, and Brain Telemetry"
-      className="pointer-events-auto flex max-h-[42vh] w-full flex-col gap-2.5 overflow-y-auto rounded-2xl border border-white/[0.08] bg-zinc-950/85 p-3.5 backdrop-blur-md md:max-h-[calc(100vh-6.5rem)] md:w-72 lg:w-80 neuro-scroll"
+      className="pointer-events-auto flex max-h-[42vh] w-full flex-col gap-2.5 overflow-y-auto rounded-2xl border border-white/[0.08] bg-zinc-950/85 p-3.5 backdrop-blur-md md:min-h-0 md:max-h-none md:flex-1 neuro-scroll"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">

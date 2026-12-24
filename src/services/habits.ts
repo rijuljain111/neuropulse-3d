@@ -5,7 +5,9 @@ import type {
   DailyBalancePoint,
   HabitDayStatus,
   HabitDefinition,
+  HabitPolarity,
   HabitSummary,
+  PolarityDailyAverageSummary,
 } from '../types/neuro';
 
 export const DEFAULT_HABITS: HabitDefinition[] = [
@@ -284,5 +286,74 @@ export function computeAccuracyMetrics(
     weeklyNetMinutes,
     weeklyAccuracyPct,
     dailySeries,
+  };
+}
+
+function round1(val: number): number {
+  return Math.round(val * 10) / 10;
+}
+
+/**
+ * Computes trailing 7-day daily averages (total / 7 and active-day average)
+ * for both positive and negative activities, including per-habit breakdowns.
+ */
+export function computePolarityDailyAverages(
+  habits: HabitDefinition[],
+  sessions: ActivitySession[],
+  polarity: HabitPolarity,
+  referenceDate: Date = new Date(),
+): PolarityDailyAverageSummary {
+  const windowDays = getLast7DateKeys(referenceDate);
+  const filteredSessions = sessions.filter((s) =>
+    polarity === 'negative' ? s.polarity === 'negative' : s.polarity !== 'negative',
+  );
+
+  const dailyPoints = windowDays.map(({ dateKey, label }) => {
+    const minutes = filteredSessions
+      .filter((s) => s.dateKey === dateKey)
+      .reduce((sum, s) => sum + Math.max(0, s.durationMinutes), 0);
+    return { dateKey, label, minutes };
+  });
+
+  const total7dMinutes = dailyPoints.reduce((sum, d) => sum + d.minutes, 0);
+  const activeDays = dailyPoints.filter((d) => d.minutes > 0).length;
+  const dailyAvg7d = round1(total7dMinutes / 7);
+  const activeDayAvg = activeDays > 0 ? round1(total7dMinutes / activeDays) : 0;
+
+  const polarityHabits = habits.filter((h) =>
+    polarity === 'negative' ? h.polarity === 'negative' : h.polarity !== 'negative',
+  );
+  const validDateSet = new Set(windowDays.map((d) => d.dateKey));
+
+  const habitItems = polarityHabits
+    .map((habit) => {
+      const matched = filteredSessions.filter(
+        (s) => validDateSet.has(s.dateKey) && doesSessionMatchHabit(s, habit),
+      );
+      const total = matched.reduce(
+        (sum, s) => sum + Math.max(0, s.durationMinutes),
+        0,
+      );
+      const days = new Set(matched.map((s) => s.dateKey)).size;
+      return {
+        id: habit.id,
+        name: habit.name,
+        polarity,
+        total7dMinutes: total,
+        dailyAvgMinutes: round1(total / 7),
+        activeDayAvgMinutes: days > 0 ? round1(total / days) : 0,
+        activeDays: days,
+      };
+    })
+    .sort((a, b) => b.dailyAvgMinutes - a.dailyAvgMinutes);
+
+  return {
+    polarity,
+    total7dMinutes,
+    dailyAvg7d,
+    activeDayAvg,
+    activeDays,
+    dailyPoints,
+    habits: habitItems,
   };
 }
