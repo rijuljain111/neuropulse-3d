@@ -10,6 +10,7 @@ import {
   saveNeuroStore,
 } from '../services/neuroplasticity';
 import {
+  computeAccuracyMetrics,
   computeHabitSummaries,
   DEFAULT_HABITS,
   slugifyHabitName,
@@ -36,6 +37,7 @@ import {
   GEMINI_API_KEY_STORAGE_KEY,
 } from '../services/taskClassifier';
 import type {
+  AccuracyMetrics,
   ActivitySession,
   BrainRegionId,
   CameraPreset,
@@ -44,6 +46,7 @@ import type {
   GoalKind,
   HabitDefinition,
   HabitOutcomePrediction,
+  HabitPolarity,
   HabitSummary,
   LearningGoal,
   NeuroTelemetry,
@@ -146,6 +149,7 @@ export interface NeuroStateApi {
   habits: HabitDefinition[];
   habitSummaries: HabitSummary[];
   habitPredictions: Record<string, HabitOutcomePrediction>;
+  accuracyMetrics: AccuracyMetrics;
   goals: LearningGoal[];
   syncStatus: CloudSyncStatus;
   selectedSessionId: string | null;
@@ -173,7 +177,11 @@ export interface NeuroStateApi {
     taskName: string,
     durationMinutes: number,
     intensity: CognitiveIntensity,
-    options?: { habitId?: string | null; notes?: string },
+    options?: {
+      habitId?: string | null;
+      notes?: string;
+      polarity?: HabitPolarity;
+    },
   ) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   addHabit: (input: {
@@ -181,7 +189,8 @@ export interface NeuroStateApi {
     defaultDurationMinutes: number;
     defaultIntensity: CognitiveIntensity;
     targetDaysPerWeek: number;
-    color: '#00f0ff' | '#a855f7' | '#fbbf24';
+    color: HabitDefinition['color'];
+    polarity: HabitPolarity;
   }) => Promise<void>;
   deleteHabit: (id: string) => Promise<void>;
   addGoal: (input: {
@@ -349,8 +358,13 @@ export function useNeuroState(): NeuroStateApi {
   );
 
   const habitSummaries = useMemo(
-    () => computeHabitSummaries(habits, sessions),
-    [habits, sessions],
+    () => computeHabitSummaries(habits, sessions, new Date(decayClock)),
+    [habits, sessions, decayClock],
+  );
+
+  const accuracyMetrics = useMemo(
+    () => computeAccuracyMetrics(habits, sessions, new Date(decayClock)),
+    [habits, sessions, decayClock],
   );
 
   const habitPredictions = useMemo(() => {
@@ -366,7 +380,11 @@ export function useNeuroState(): NeuroStateApi {
       taskName: string,
       durationMinutes: number,
       intensity: CognitiveIntensity,
-      options?: { habitId?: string | null; notes?: string },
+      options?: {
+        habitId?: string | null;
+        notes?: string;
+        polarity?: HabitPolarity;
+      },
     ) => {
       const cleanName = taskName.trim() || 'Studying';
       const clampedDuration = Math.max(
@@ -376,6 +394,7 @@ export function useNeuroState(): NeuroStateApi {
           Math.round(Number.isFinite(durationMinutes) ? durationMinutes : 25),
         ),
       );
+      const polarity: HabitPolarity = options?.polarity ?? 'positive';
 
       setIsClassifying(true);
       try {
@@ -391,6 +410,7 @@ export function useNeuroState(): NeuroStateApi {
           dateKey: formatLocalDateKey(now),
           notes: options?.notes?.trim() || undefined,
           mapping,
+          polarity,
         };
 
         let savedSession = optimistic;
@@ -461,7 +481,8 @@ export function useNeuroState(): NeuroStateApi {
       defaultDurationMinutes: number;
       defaultIntensity: CognitiveIntensity;
       targetDaysPerWeek: number;
-      color: '#00f0ff' | '#a855f7' | '#fbbf24';
+      color: HabitDefinition['color'];
+      polarity: HabitPolarity;
     }) => {
       const cleanName = input.name.trim();
       if (!cleanName) return;
@@ -476,6 +497,7 @@ export function useNeuroState(): NeuroStateApi {
         targetDaysPerWeek: input.targetDaysPerWeek,
         color: input.color,
         sortOrder,
+        polarity: input.polarity,
       };
 
       if (remoteEnabled) {
@@ -698,6 +720,7 @@ export function useNeuroState(): NeuroStateApi {
     habits,
     habitSummaries,
     habitPredictions,
+    accuracyMetrics,
     goals,
     syncStatus,
     selectedSessionId,

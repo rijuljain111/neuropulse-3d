@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { classifyTaskLocal } from '../taskClassifier';
 import {
+  computeAccuracyMetrics,
   computeHabitStreak,
   computeHabitSummaries,
   DEFAULT_HABITS,
@@ -29,7 +30,7 @@ function makeSession(
 }
 
 describe('habits service', () => {
-  it('includes all five requested daily habits by default', () => {
+  it('includes all five positive habits plus negative Screen Time by default', () => {
     const names = DEFAULT_HABITS.map((h) => h.name);
     expect(names).toEqual([
       'Studying',
@@ -37,7 +38,11 @@ describe('habits service', () => {
       'Playing Guitar',
       'Swimming',
       'Playing Table Tennis',
+      'Screen Time',
     ]);
+    expect(DEFAULT_HABITS.find((h) => h.slug === 'screen-time')?.polarity).toBe(
+      'negative',
+    );
   });
 
   it('classifies swimming, exercising, and playing table tennis into physical network', () => {
@@ -105,5 +110,24 @@ describe('habits service', () => {
     expect(swim.daysThisWeek).toBe(2);
     expect(tt.completedToday).toBe(true);
     expect(tt.todayMinutes).toBe(50);
+  });
+
+  it('calculates net positive minus negative screen-time score and accuracy metrics', () => {
+    const ref = new Date('2026-12-24T12:00:00');
+    const sessions: ActivitySession[] = [
+      { ...makeSession('p1', 'Studying', '2026-12-24', 60), polarity: 'positive' },
+      { ...makeSession('p2', 'Swimming', '2026-12-24', 30), polarity: 'positive' },
+      { ...makeSession('n1', 'Screen Time', '2026-12-24', 45), polarity: 'negative' },
+    ];
+
+    const metrics = computeAccuracyMetrics(DEFAULT_HABITS, sessions, ref);
+    expect(metrics.todayPositiveMinutes).toBe(90);
+    expect(metrics.todayNegativeMinutes).toBe(45);
+    expect(metrics.todayNetMinutes).toBe(45);
+    expect(metrics.todayPositiveDone).toBe(2);
+    expect(metrics.todayPositiveTarget).toBe(5);
+    expect(metrics.todayAccuracyPct).toBeGreaterThan(0);
+    expect(metrics.todayAccuracyPct).toBeLessThanOrEqual(100);
+    expect(metrics.dailySeries).toHaveLength(7);
   });
 });

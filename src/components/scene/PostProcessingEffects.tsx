@@ -4,10 +4,10 @@ export function PostProcessingEffects() {
   return (
     <EffectComposer multisampling={0}>
       <Bloom
-        luminanceThreshold={0.95}
+        luminanceThreshold={1.08}
         mipmapBlur
-        intensity={0.42}
-        radius={0.48}
+        intensity={0.18}
+        radius={0.38}
       />
     </EffectComposer>
   );

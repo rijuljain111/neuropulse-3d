@@ -10,10 +10,10 @@ export interface NeuralPathwaysProps {
 }
 
 const NOOP_RAYCAST = (): void => {
-  // Intentionally disabled so pathways and impulse beads never block region selection
+  // Decorative tracts must never block focal region hover/click
 };
 
-const SHARED_IMPULSE_SPHERE = new THREE.SphereGeometry(0.0095, 10, 10);
+const SHARED_IMPULSE_SPHERE = new THREE.SphereGeometry(0.0065, 8, 8);
 const BEAD_OFFSETS = [0, 0.5];
 
 interface PathwayItemProps {
@@ -26,7 +26,7 @@ interface PathwayItemProps {
 function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItemProps) {
   const active = state?.active ?? false;
   const strength = state?.strength ?? 0.15;
-  const pulseSpeed = state?.pulseSpeed ?? 0.35;
+  const pulseSpeed = state?.pulseSpeed ?? 0.3;
 
   const curve = useMemo(() => {
     const start = new THREE.Vector3(...BRAIN_REGIONS[pathway.from].position);
@@ -40,12 +40,12 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
   }, [pathway]);
 
   const radius = useMemo(() => {
-    if (!active) return 0.0022;
-    return Number((0.0034 + Math.min(strength, 2.5) * 0.0026).toFixed(4));
+    if (!active) return 0.0014;
+    return Number((0.002 + Math.min(strength, 2.5) * 0.0014).toFixed(4));
   }, [active, strength]);
 
   const tubeGeometry = useMemo(() => {
-    return new THREE.TubeGeometry(curve, 44, radius, 6, false);
+    return new THREE.TubeGeometry(curve, 40, radius, 6, false);
   }, [curve, radius]);
 
   useEffect(() => {
@@ -54,34 +54,13 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
     };
   }, [tubeGeometry]);
 
-  const accentColor = useMemo(() => {
-    if (pathway.color === '#a855f7') return '#a78bfa';
-    if (pathway.color === '#fbbf24') return '#f59e0b';
-    return '#22d3ee';
-  }, [pathway.color]);
-
-  const hdrImpulseColor = useMemo(() => {
-    return new THREE.Color(accentColor).multiplyScalar(1.9);
-  }, [accentColor]);
-
-  const tubeMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const beadRefs = useRef<Array<THREE.Mesh | null>>([]);
   const phaseRef = useRef<number>((index * 0.173) % 1);
   const scratchPos = useMemo(() => new THREE.Vector3(), []);
 
-  useFrame(({ clock }, delta) => {
-    const t = clock.getElapsedTime();
-
-    if (tubeMatRef.current) {
-      const baseIntensity = active ? 0.85 + Math.min(strength, 2.0) * 0.25 : 0.02;
-      const focusBoost =
-        active && isFocusTimerRunning ? 0.28 * Math.sin(t * 4.0 + index * 0.5) : 0;
-      tubeMatRef.current.emissiveIntensity = Math.max(0.02, baseIntensity + focusBoost);
-    }
-
+  useFrame((_, delta) => {
     if (!active) return;
-
-    const effectiveSpeed = pulseSpeed * (isFocusTimerRunning ? 1.7 : 1.0);
+    const effectiveSpeed = pulseSpeed * (isFocusTimerRunning ? 1.55 : 0.85);
     phaseRef.current = (phaseRef.current + Math.min(delta, 0.1) * effectiveSpeed) % 1;
 
     for (let b = 0; b < BEAD_OFFSETS.length; b++) {
@@ -90,50 +69,52 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
       const u = (phaseRef.current + BEAD_OFFSETS[b]) % 1;
       curve.getPointAt(u, scratchPos);
       mesh.position.copy(scratchPos);
-
-      const edgeEnv = 0.55 + 0.55 * Math.sin(Math.PI * u);
-      const scale = edgeEnv * (0.85 + Math.min(strength, 2.5) * 0.15);
-      mesh.scale.setScalar(scale);
     }
   });
+
+  if (!active) {
+    return (
+      <mesh geometry={tubeGeometry} raycast={NOOP_RAYCAST} renderOrder={1}>
+        <meshBasicMaterial
+          color="#3f3f46"
+          transparent
+          opacity={0.035}
+          depthWrite={false}
+        />
+      </mesh>
+    );
+  }
 
   return (
     <group name={`pathway_${pathway.id}`}>
       <mesh geometry={tubeGeometry} raycast={NOOP_RAYCAST} renderOrder={2}>
-        <meshStandardMaterial
-          ref={tubeMatRef}
-          color={active ? accentColor : '#334155'}
-          emissive={active ? accentColor : '#1e293b'}
-          emissiveIntensity={active ? 0.85 + Math.min(strength, 2.0) * 0.25 : 0.02}
-          roughness={0.35}
-          metalness={0.1}
+        <meshBasicMaterial
+          color="#a7f3d0"
           transparent
-          opacity={active ? Math.min(0.8, 0.36 + strength * 0.15) : 0.06}
+          opacity={Math.min(0.42, 0.18 + strength * 0.08)}
           depthWrite={false}
-          toneMapped={!active}
         />
       </mesh>
 
-      {active &&
-        BEAD_OFFSETS.map((_, bIdx) => (
-          <mesh
-            key={bIdx}
-            ref={(el) => {
-              beadRefs.current[bIdx] = el;
-            }}
-            geometry={SHARED_IMPULSE_SPHERE}
-            raycast={NOOP_RAYCAST}
-            renderOrder={3}
-          >
-            <meshBasicMaterial
-              color={hdrImpulseColor}
-              transparent
-              opacity={0.92}
-              depthWrite={false}
-              toneMapped={false}
-            />
-          </mesh>
-        ))}
+      {BEAD_OFFSETS.map((_, bIdx) => (
+        <mesh
+          key={bIdx}
+          ref={(el) => {
+            beadRefs.current[bIdx] = el;
+          }}
+          geometry={SHARED_IMPULSE_SPHERE}
+          raycast={NOOP_RAYCAST}
+          renderOrder={3}
+        >
+          <meshBasicMaterial
+            color="#f4f4f5"
+            transparent
+            opacity={0.85}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
     </group>
   );
 }

@@ -44,6 +44,7 @@ export type FunctionalNetwork =
   | 'Visual';
 
 export type CognitiveIntensity = 'low' | 'deep_flow';
+export type HabitPolarity = 'positive' | 'negative';
 export type ActivityDomain =
   | 'analytical'
   | 'musical'
@@ -110,6 +111,7 @@ export interface ActivitySession {
   mapping: TaskMappingResult;
   habitId?: string | null;
   notes?: string;
+  polarity?: HabitPolarity;
 }
 
 export type CloudSyncStatus = 'offline' | 'connecting' | 'synced' | 'error';
@@ -121,8 +123,32 @@ export interface HabitDefinition {
   defaultDurationMinutes: number;
   defaultIntensity: CognitiveIntensity;
   targetDaysPerWeek: number;
-  color: '#00f0ff' | '#a855f7' | '#fbbf24';
+  color: '#00f0ff' | '#a855f7' | '#fbbf24' | '#f43f5e' | '#34d399';
   sortOrder: number;
+  polarity: HabitPolarity;
+}
+
+export interface DailyBalancePoint {
+  dateKey: string;
+  label: string;
+  positiveMinutes: number;
+  negativeMinutes: number;
+  netMinutes: number;
+  accuracyPct: number;
+}
+
+export interface AccuracyMetrics {
+  todayPositiveMinutes: number;
+  todayNegativeMinutes: number;
+  todayNetMinutes: number;
+  todayPositiveDone: number;
+  todayPositiveTarget: number;
+  todayAccuracyPct: number;
+  weeklyPositiveMinutes: number;
+  weeklyNegativeMinutes: number;
+  weeklyNetMinutes: number;
+  weeklyAccuracyPct: number;
+  dailySeries: DailyBalancePoint[];
 }
 
 export interface HabitDayStatus {

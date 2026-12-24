@@ -1,6 +1,8 @@
 import { formatLocalDateKey } from './neuroplasticity';
 import type {
+  AccuracyMetrics,
   ActivitySession,
+  DailyBalancePoint,
   HabitDayStatus,
   HabitDefinition,
   HabitSummary,
@@ -14,8 +16,9 @@ export const DEFAULT_HABITS: HabitDefinition[] = [
     defaultDurationMinutes: 60,
     defaultIntensity: 'deep_flow',
     targetDaysPerWeek: 7,
-    color: '#00f0ff',
+    color: '#34d399',
     sortOrder: 1,
+    polarity: 'positive',
   },
   {
     id: 'local-habit-exercising',
@@ -24,8 +27,9 @@ export const DEFAULT_HABITS: HabitDefinition[] = [
     defaultDurationMinutes: 45,
     defaultIntensity: 'deep_flow',
     targetDaysPerWeek: 6,
-    color: '#fbbf24',
+    color: '#34d399',
     sortOrder: 2,
+    polarity: 'positive',
   },
   {
     id: 'local-habit-guitar',
@@ -34,8 +38,9 @@ export const DEFAULT_HABITS: HabitDefinition[] = [
     defaultDurationMinutes: 30,
     defaultIntensity: 'deep_flow',
     targetDaysPerWeek: 6,
-    color: '#a855f7',
+    color: '#34d399',
     sortOrder: 3,
+    polarity: 'positive',
   },
   {
     id: 'local-habit-swimming',
@@ -44,8 +49,9 @@ export const DEFAULT_HABITS: HabitDefinition[] = [
     defaultDurationMinutes: 45,
     defaultIntensity: 'deep_flow',
     targetDaysPerWeek: 5,
-    color: '#00f0ff',
+    color: '#34d399',
     sortOrder: 4,
+    polarity: 'positive',
   },
   {
     id: 'local-habit-table-tennis',
@@ -54,8 +60,20 @@ export const DEFAULT_HABITS: HabitDefinition[] = [
     defaultDurationMinutes: 45,
     defaultIntensity: 'deep_flow',
     targetDaysPerWeek: 5,
-    color: '#fbbf24',
+    color: '#34d399',
     sortOrder: 5,
+    polarity: 'positive',
+  },
+  {
+    id: 'local-habit-screen-time',
+    slug: 'screen-time',
+    name: 'Screen Time',
+    defaultDurationMinutes: 60,
+    defaultIntensity: 'low',
+    targetDaysPerWeek: 7,
+    color: '#f43f5e',
+    sortOrder: 6,
+    polarity: 'negative',
   },
 ];
 
@@ -171,4 +189,100 @@ export function computeHabitSummaries(
       last7Days,
     };
   });
+}
+
+/**
+ * Computes positive vs negative (e.g. Screen Time) daily balance & habit accuracy
+ * over the trailing 7 days.
+ */
+export function computeAccuracyMetrics(
+  habits: HabitDefinition[],
+  sessions: ActivitySession[],
+  referenceDate: Date = new Date(),
+): AccuracyMetrics {
+  const positiveHabits = habits.filter((h) => h.polarity !== 'negative');
+  const todayKey = formatLocalDateKey(referenceDate);
+  const windowDays = getLast7DateKeys(referenceDate);
+
+  const dailySeries: DailyBalancePoint[] = windowDays.map(({ dateKey, label }) => {
+    const daySessions = sessions.filter((s) => s.dateKey === dateKey);
+    const positiveMinutes = daySessions
+      .filter((s) => s.polarity !== 'negative')
+      .reduce((acc, s) => acc + Math.max(0, s.durationMinutes), 0);
+    const negativeMinutes = daySessions
+      .filter((s) => s.polarity === 'negative')
+      .reduce((acc, s) => acc + Math.max(0, s.durationMinutes), 0);
+    const netMinutes = positiveMinutes - negativeMinutes;
+
+    const completedPosHabits = positiveHabits.filter((h) =>
+      daySessions.some((s) => s.polarity !== 'negative' && doesSessionMatchHabit(s, h)),
+    ).length;
+
+    const habitRatio =
+      positiveHabits.length > 0 ? completedPosHabits / positiveHabits.length : 0;
+    const timeTotal = positiveMinutes + negativeMinutes;
+    const timeRatio = timeTotal > 0 ? positiveMinutes / timeTotal : 0;
+    const accuracyPct =
+      positiveHabits.length === 0 && timeTotal === 0
+        ? 0
+        : Math.round((0.55 * habitRatio + 0.45 * timeRatio) * 100);
+
+    return {
+      dateKey,
+      label,
+      positiveMinutes,
+      negativeMinutes,
+      netMinutes,
+      accuracyPct,
+    };
+  });
+
+  const todayPoint = dailySeries.find((d) => d.dateKey === todayKey) ?? {
+    positiveMinutes: 0,
+    negativeMinutes: 0,
+    netMinutes: 0,
+    accuracyPct: 0,
+  };
+  const todayPositiveDone = positiveHabits.filter((h) =>
+    sessions.some(
+      (s) =>
+        s.dateKey === todayKey &&
+        s.polarity !== 'negative' &&
+        doesSessionMatchHabit(s, h),
+    ),
+  ).length;
+
+  const weeklyPositiveMinutes = dailySeries.reduce(
+    (sum, d) => sum + d.positiveMinutes,
+    0,
+  );
+  const weeklyNegativeMinutes = dailySeries.reduce(
+    (sum, d) => sum + d.negativeMinutes,
+    0,
+  );
+  const weeklyNetMinutes = weeklyPositiveMinutes - weeklyNegativeMinutes;
+  const activeDays = dailySeries.filter(
+    (d) => d.positiveMinutes > 0 || d.negativeMinutes > 0,
+  );
+  const weeklyAccuracyPct =
+    activeDays.length > 0
+      ? Math.round(
+          activeDays.reduce((sum, d) => sum + d.accuracyPct, 0) /
+            activeDays.length,
+        )
+      : 0;
+
+  return {
+    todayPositiveMinutes: todayPoint.positiveMinutes,
+    todayNegativeMinutes: todayPoint.negativeMinutes,
+    todayNetMinutes: todayPoint.netMinutes,
+    todayPositiveDone,
+    todayPositiveTarget: positiveHabits.length,
+    todayAccuracyPct: todayPoint.accuracyPct,
+    weeklyPositiveMinutes,
+    weeklyNegativeMinutes,
+    weeklyNetMinutes,
+    weeklyAccuracyPct,
+    dailySeries,
+  };
 }

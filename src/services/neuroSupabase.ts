@@ -6,6 +6,7 @@ import type {
   GoalKind,
   GoalProgressLog,
   HabitDefinition,
+  HabitPolarity,
   LearningGoal,
   TaskMappingResult,
 } from '../types/neuro';
@@ -19,6 +20,7 @@ interface HabitRow {
   target_days_per_week: number;
   color: string;
   sort_order: number;
+  polarity?: HabitPolarity;
 }
 
 interface SessionRow {
@@ -31,6 +33,7 @@ interface SessionRow {
   notes: string | null;
   mapping: TaskMappingResult;
   created_at: string;
+  polarity?: HabitPolarity;
 }
 
 interface GoalRow {
@@ -63,16 +66,18 @@ function rowToGoal(row: GoalRow): LearningGoal {
   };
 }
 
-const VALID_COLORS = new Set<'#00f0ff' | '#a855f7' | '#fbbf24'>([
+const VALID_COLORS = new Set<HabitDefinition['color']>([
   '#00f0ff',
   '#a855f7',
   '#fbbf24',
+  '#f43f5e',
+  '#34d399',
 ]);
 
-function normalizeColor(raw: string): '#00f0ff' | '#a855f7' | '#fbbf24' {
-  return VALID_COLORS.has(raw as '#00f0ff' | '#a855f7' | '#fbbf24')
-    ? (raw as '#00f0ff' | '#a855f7' | '#fbbf24')
-    : '#00f0ff';
+function normalizeColor(raw: string): HabitDefinition['color'] {
+  return VALID_COLORS.has(raw as HabitDefinition['color'])
+    ? (raw as HabitDefinition['color'])
+    : '#34d399';
 }
 
 function rowToHabit(row: HabitRow): HabitDefinition {
@@ -85,6 +90,7 @@ function rowToHabit(row: HabitRow): HabitDefinition {
     targetDaysPerWeek: row.target_days_per_week,
     color: normalizeColor(row.color),
     sortOrder: row.sort_order,
+    polarity: row.polarity === 'negative' ? 'negative' : 'positive',
   };
 }
 
@@ -99,6 +105,7 @@ function rowToSession(row: SessionRow): ActivitySession {
     notes: row.notes ?? undefined,
     mapping: row.mapping,
     timestamp: row.created_at,
+    polarity: row.polarity === 'negative' ? 'negative' : 'positive',
   };
 }
 
@@ -112,7 +119,7 @@ export async function fetchRemoteHabits(): Promise<HabitDefinition[]> {
   const { data, error } = await client
     .from('neuropulse_habits')
     .select(
-      'id, slug, name, default_duration_minutes, default_intensity, target_days_per_week, color, sort_order',
+      'id, slug, name, default_duration_minutes, default_intensity, target_days_per_week, color, sort_order, polarity',
     )
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true });
@@ -127,7 +134,7 @@ export async function fetchRemoteSessions(): Promise<ActivitySession[]> {
   const { data, error } = await client
     .from('neuropulse_sessions')
     .select(
-      'id, habit_id, task_name, duration_minutes, intensity, date_key, notes, mapping, created_at',
+      'id, habit_id, task_name, duration_minutes, intensity, date_key, notes, mapping, created_at, polarity',
     )
     .order('created_at', { ascending: true });
 
@@ -162,13 +169,14 @@ export async function insertRemoteSession(
     notes: session.notes?.trim() || null,
     mapping: session.mapping,
     created_at: session.timestamp,
+    polarity: session.polarity ?? 'positive',
   };
 
   const { data, error } = await client
     .from('neuropulse_sessions')
     .insert(payload)
     .select(
-      'id, habit_id, task_name, duration_minutes, intensity, date_key, notes, mapping, created_at',
+      'id, habit_id, task_name, duration_minutes, intensity, date_key, notes, mapping, created_at, polarity',
     )
     .single();
 
@@ -201,8 +209,9 @@ export async function insertRemoteHabit(input: {
   defaultDurationMinutes: number;
   defaultIntensity: CognitiveIntensity;
   targetDaysPerWeek: number;
-  color: '#00f0ff' | '#a855f7' | '#fbbf24';
+  color: HabitDefinition['color'];
   sortOrder: number;
+  polarity: HabitPolarity;
 }): Promise<HabitDefinition> {
   const client = getSupabaseClient();
   if (!client) {
@@ -227,9 +236,10 @@ export async function insertRemoteHabit(input: {
       ),
       color: input.color,
       sort_order: input.sortOrder,
+      polarity: input.polarity,
     })
     .select(
-      'id, slug, name, default_duration_minutes, default_intensity, target_days_per_week, color, sort_order',
+      'id, slug, name, default_duration_minutes, default_intensity, target_days_per_week, color, sort_order, polarity',
     )
     .single();
 

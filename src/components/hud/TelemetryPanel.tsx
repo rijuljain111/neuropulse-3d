@@ -1,200 +1,196 @@
-import { Cpu, Gauge, Layers, Network } from 'lucide-react';
-import type { NeuroTelemetry } from '../../types/neuro';
+import { Target } from 'lucide-react';
+import { BRAIN_REGIONS } from '../../data/brainAtlas';
+import type {
+  AccuracyMetrics,
+  BrainRegionId,
+  NeuroTelemetry,
+  RegionNeuroState,
+} from '../../types/neuro';
+import { BalanceGraph } from './BalanceGraph';
 import { SparklineChart } from './SparklineChart';
 
 interface TelemetryPanelProps {
   telemetry: NeuroTelemetry;
+  accuracy: AccuracyMetrics;
+  regionStates: Record<BrainRegionId, RegionNeuroState>;
   scopeLabel: string;
 }
 
-export function TelemetryPanel({ telemetry, scopeLabel }: TelemetryPanelProps) {
+export function TelemetryPanel({
+  telemetry,
+  accuracy,
+  regionStates,
+  scopeLabel,
+}: TelemetryPanelProps) {
   const {
     overallScore,
-    scoreBreakdown,
     hemisphereBalance,
-    activeBrodmannAreas,
-    dominantNetwork,
-    totalMinutes,
-    deepFlowMinutes,
     sparkline,
   } = telemetry;
 
-  const volumePct = Math.min(100, (scoreBreakdown.volumeScore / 40) * 100);
-  const diversityPct = Math.min(
-    100,
-    (scoreBreakdown.diversityScore / 35) * 100,
-  );
-  const consistencyPct = Math.min(
-    100,
-    (scoreBreakdown.consistencyScore / 25) * 100,
-  );
+  const activeShortNames = Object.values(regionStates)
+    .filter((s) => s.currentActivation > 0.05)
+    .sort((a, b) => b.currentActivation - a.currentActivation)
+    .slice(0, 4)
+    .map((s) => ({
+      id: s.regionId,
+      label: BRAIN_REGIONS[s.regionId].shortName,
+      pct: Math.round(s.currentActivation * 100),
+    }));
+
+  const netSign = accuracy.todayNetMinutes >= 0 ? '+' : '';
+  const totalToday =
+    accuracy.todayPositiveMinutes + accuracy.todayNegativeMinutes;
+  const posBarPct =
+    totalToday > 0 ? Math.round((accuracy.todayPositiveMinutes / totalToday) * 100) : 0;
+  const negBarPct = totalToday > 0 ? 100 - posBarPct : 0;
 
   return (
     <aside
-      aria-label="Neuro-Telemetry and Productivity Score"
-      className="pointer-events-auto flex max-h-[42vh] w-full flex-col gap-3 overflow-y-auto rounded-2xl border border-cyan-500/20 bg-[#070b14]/75 p-4 shadow-2xl backdrop-blur-md md:max-h-[calc(100vh-6.5rem)] md:w-72 lg:w-80 neuro-scroll"
+      aria-label="Habit Balance, Accuracy, and Brain Telemetry"
+      className="pointer-events-auto flex max-h-[42vh] w-full flex-col gap-2.5 overflow-y-auto rounded-2xl border border-white/[0.08] bg-zinc-950/85 p-3.5 backdrop-blur-md md:max-h-[calc(100vh-6.5rem)] md:w-72 lg:w-80 neuro-scroll"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-cyan-500/15 pb-3">
-        <div className="flex items-center gap-2">
-          <Gauge className="h-4 w-4 text-cyan-400" />
-          <h2 className="text-xs font-bold uppercase tracking-widest text-slate-200">
-            Neural Telemetry
-          </h2>
-        </div>
-        <span className="max-w-[130px] truncate rounded-full border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] text-cyan-300">
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+        <span className="text-xs font-semibold tracking-wide text-zinc-200">
+          Score &amp; Accuracy
+        </span>
+        <span className="max-w-[130px] truncate rounded-full border border-white/[0.08] bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
           {scopeLabel}
         </span>
       </div>
 
-      {/* Productivity & Neuro-Balance Score */}
-      <div className="rounded-xl border border-cyan-500/15 bg-[#04070f]/80 p-3">
-        <div className="flex items-baseline justify-between">
+      {/* Today's Net Score (Positive/Study - Screen Time) */}
+      <div className="rounded-xl border border-white/[0.08] bg-zinc-950/90 p-3">
+        <div className="flex items-baseline justify-between gap-2">
           <div>
-            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-              Neuro-Balance Score
+            <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              Today&apos;s Net Score
             </div>
-            <div className="mt-0.5 flex items-baseline gap-1">
-              <span
-                data-testid="overall-score"
-                className="bg-gradient-to-r from-cyan-300 via-sky-200 to-violet-300 bg-clip-text font-mono text-3xl font-bold text-transparent"
-              >
-                {overallScore}
-              </span>
-              <span className="font-mono text-xs text-slate-500">/ 100</span>
+            <div
+              data-testid="today-net-score"
+              className={`mt-0.5 font-mono text-3xl font-semibold tracking-tight ${
+                accuracy.todayNetMinutes > 0
+                  ? 'text-emerald-300'
+                  : accuracy.todayNetMinutes < 0
+                    ? 'text-rose-300'
+                    : 'text-zinc-200'
+              }`}
+            >
+              {netSign}
+              {accuracy.todayNetMinutes}m
             </div>
           </div>
 
-          <div className="text-right font-mono text-[10px] text-slate-400">
-            <div>{totalMinutes}m total</div>
-            <div className="text-amber-300/90">{deepFlowMinutes}m flow</div>
+          <div className="text-right font-mono text-[11px]">
+            <div className="text-emerald-300">
+              +{accuracy.todayPositiveMinutes}m good
+            </div>
+            <div className="text-rose-300">
+              −{accuracy.todayNegativeMinutes}m screen
+            </div>
           </div>
         </div>
 
-        {/* Sub-score Breakdown Bars */}
-        <div className="mt-3 flex flex-col gap-2">
-          <div>
-            <div className="mb-0.5 flex justify-between font-mono text-[10px] text-slate-400">
-              <span>Volume</span>
-              <span className="text-cyan-300">
-                {scoreBreakdown.volumeScore.toFixed(1)} / 40
-              </span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-800/90">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-sky-400 transition-all duration-500"
-                style={{ width: `${volumePct}%` }}
-              />
+        {/* Positive vs Negative daily ratio bar */}
+        <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+          {posBarPct > 0 && (
+            <div
+              className="h-full bg-emerald-400 transition-all duration-500"
+              style={{ width: `${posBarPct}%` }}
+            />
+          )}
+          {negBarPct > 0 && (
+            <div
+              className="h-full bg-rose-400 transition-all duration-500"
+              style={{ width: `${negBarPct}%` }}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Accuracy Tracker */}
+      <div
+        data-testid="accuracy-tracker"
+        className="rounded-xl border border-white/[0.08] bg-zinc-950/90 p-3"
+      >
+        <div className="mb-2 flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
+            <Target className="h-3.5 w-3.5 text-zinc-400" />
+            Habit Accuracy
+          </span>
+          <span className="font-mono text-[10px] text-zinc-500">
+            {accuracy.todayPositiveDone}/{accuracy.todayPositiveTarget} today
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-lg border border-white/[0.06] bg-zinc-900/60 px-2.5 py-2">
+            <div className="text-[10px] text-zinc-500">Today</div>
+            <div className="font-mono text-lg font-semibold text-zinc-100">
+              {accuracy.todayAccuracyPct}%
             </div>
           </div>
-
-          <div>
-            <div className="mb-0.5 flex justify-between font-mono text-[10px] text-slate-400">
-              <span>Diversity</span>
-              <span className="text-violet-300">
-                {scoreBreakdown.diversityScore.toFixed(1)} / 35
-              </span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-800/90">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-400 transition-all duration-500"
-                style={{ width: `${diversityPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-0.5 flex justify-between font-mono text-[10px] text-slate-400">
-              <span>Consistency</span>
-              <span className="text-amber-300">
-                {scoreBreakdown.consistencyScore.toFixed(1)} / 25
-              </span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-800/90">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500"
-                style={{ width: `${consistencyPct}%` }}
-              />
+          <div className="rounded-lg border border-white/[0.06] bg-zinc-900/60 px-2.5 py-2">
+            <div className="text-[10px] text-zinc-500">7-Day Avg</div>
+            <div className="font-mono text-lg font-semibold text-zinc-100">
+              {accuracy.weeklyAccuracyPct}%
             </div>
           </div>
         </div>
       </div>
 
-      {/* Hemisphere Balance */}
-      <div className="rounded-xl border border-cyan-500/15 bg-[#04070f]/80 p-3">
+      {/* 7-Day Positive vs Negative Balance Graph */}
+      <BalanceGraph data={accuracy.dailySeries} />
+
+      {/* Minimal Currently Active Focal Parts (names only — no explanation clutter) */}
+      <div className="rounded-xl border border-white/[0.08] bg-zinc-950/90 p-3">
         <div className="mb-1.5 flex items-center justify-between text-[11px]">
-          <span className="font-medium uppercase tracking-wider text-slate-400">
-            Hemisphere Balance
+          <span className="font-medium text-zinc-300">Active Brain Parts</span>
+          <span data-testid="overall-score" className="font-mono text-[10px] text-zinc-400">
+            Focus {overallScore}/100
           </span>
         </div>
 
-        <div className="mb-1.5 flex items-center justify-between font-mono text-xs">
-          <span data-testid="hemisphere-left-pct" className="text-cyan-300">
-            Left {hemisphereBalance.leftPct}%
+        {activeShortNames.length === 0 ? (
+          <div className="text-[11px] text-zinc-500">
+            Resting baseline — no active zones.
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {activeShortNames.map((item) => (
+              <span
+                key={item.id}
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 font-mono text-[10px] text-emerald-200"
+              >
+                <span className="h-1 w-1 rounded-full bg-emerald-300" />
+                {item.label} {item.pct}%
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-zinc-500">
+          <span data-testid="hemisphere-left-pct">
+            L {hemisphereBalance.leftPct}%
           </span>
-          <span data-testid="hemisphere-right-pct" className="text-violet-300">
-            Right {hemisphereBalance.rightPct}%
+          <span data-testid="hemisphere-right-pct">
+            R {hemisphereBalance.rightPct}%
           </span>
         </div>
-
-        <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
+        <div className="mt-1 flex h-1 w-full overflow-hidden rounded-full bg-zinc-800">
           <div
-            className="h-full bg-gradient-to-r from-cyan-400 to-cyan-500 transition-all duration-500"
+            className="h-full bg-zinc-300 transition-all duration-500"
             style={{ width: `${hemisphereBalance.leftPct}%` }}
           />
           <div
-            className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-all duration-500"
+            className="h-full bg-zinc-600 transition-all duration-500"
             style={{ width: `${hemisphereBalance.rightPct}%` }}
           />
         </div>
       </div>
 
-      {/* Dominant Functional Network */}
-      <div className="rounded-xl border border-cyan-500/15 bg-[#04070f]/80 p-3">
-        <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
-          <Network className="h-3.5 w-3.5 text-violet-400" />
-          Dominant Functional Network
-        </div>
-        <div
-          data-testid="dominant-network"
-          className="text-xs font-semibold text-slate-100"
-        >
-          {dominantNetwork}
-        </div>
-      </div>
-
-      {/* Active Brodmann Areas */}
-      <div className="rounded-xl border border-cyan-500/15 bg-[#04070f]/80 p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
-            <Layers className="h-3.5 w-3.5 text-cyan-400" />
-            Active Brodmann Areas
-          </span>
-          <span className="font-mono text-[10px] text-slate-500">
-            {activeBrodmannAreas.length}
-          </span>
-        </div>
-
-        <div data-testid="brodmann-areas" className="flex flex-wrap gap-1.5">
-          {activeBrodmannAreas.length === 0 ? (
-            <span className="flex items-center gap-1 text-[11px] text-slate-500">
-              <Cpu className="h-3 w-3" />
-              Resting baseline (none active)
-            </span>
-          ) : (
-            activeBrodmannAreas.map((ba) => (
-              <span
-                key={ba}
-                className="rounded-md border border-cyan-500/25 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200"
-              >
-                {ba}
-              </span>
-            ))
-          )}
-        </div>
-      </div>
-
-      {/* 7-Day Neuroplasticity Growth Sparkline */}
+      {/* Compact 7-Day LTP Growth */}
       <SparklineChart data={sparkline} />
     </aside>
   );

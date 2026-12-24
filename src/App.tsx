@@ -16,6 +16,7 @@ export function App() {
     habits,
     habitSummaries,
     habitPredictions,
+    accuracyMetrics,
     goals,
     syncStatus,
     selectedSessionId,
@@ -58,14 +59,8 @@ export function App() {
       : (inspectedSessions[0]?.taskName ?? 'Session');
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#030408] text-slate-100">
-      {/* Subtle cyberpunk lab radial ambient backdrop behind WebGL canvas */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(0,240,255,0.06),rgba(168,85,247,0.03)_42%,transparent_72%)]"
-      />
-
-      {/* Full-viewport 3D WebGL Brain Canvas */}
+    <div className="relative h-full w-full overflow-hidden bg-[#060608] text-zinc-100">
+      {/* Full-viewport Minimalistic 3D Brain Canvas */}
       <div
         className="absolute inset-0"
         data-testid="brain-canvas-container"
@@ -114,7 +109,12 @@ export function App() {
             onOpenSettings={() => setIsSettingsOpen(true)}
           />
 
-          <TelemetryPanel telemetry={telemetry} scopeLabel={scopeLabel} />
+          <TelemetryPanel
+            telemetry={telemetry}
+            accuracy={accuracyMetrics}
+            regionStates={regionStates}
+            scopeLabel={scopeLabel}
+          />
         </div>
 
         <div className="flex shrink-0 justify-center pt-2">

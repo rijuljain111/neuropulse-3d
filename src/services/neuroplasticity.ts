@@ -183,6 +183,7 @@ function computeCumulativeSynapticStrengths(
   }
 
   for (const session of sessions) {
+    if (session.polarity === 'negative') continue;
     const multiplier = session.intensity === 'deep_flow' ? 1.65 : 1.0;
     const durationFactor = Math.pow(Math.max(1, session.durationMinutes) / 30, 0.75);
 
@@ -230,6 +231,7 @@ export function computeRegionStates(
     } else {
       let bestWeight = 0;
       for (const session of inspectedSessions) {
+        if (session.polarity === 'negative') continue;
         const rawW = session.mapping?.regionWeights?.[id] ?? 0;
         if (rawW <= 0 || !Number.isFinite(rawW)) continue;
         const decay = ignoreDecay ? 1 : computeSessionDecayFactor(session, now);
@@ -365,7 +367,11 @@ export function computeTelemetry(
 
   const regionAccum = new Map<BrainRegionId, number>();
 
-  for (const session of inspectedSessions) {
+  const positiveInspected = inspectedSessions.filter(
+    (s) => s.polarity !== 'negative',
+  );
+
+  for (const session of positiveInspected) {
     const mins = Math.max(0, session.durationMinutes);
     totalMinutes += mins;
     if (session.intensity === 'deep_flow') {
@@ -420,7 +426,7 @@ export function computeTelemetry(
   const networkCoverage = Math.min(1.0, uniqueActiveNetworks.size / 5);
   const rawDiversity = 35 * (0.55 * balance + 0.45 * networkCoverage);
 
-  const sessionFactor = Math.min(1.0, inspectedSessions.length / 4);
+  const sessionFactor = Math.min(1.0, positiveInspected.length / 4);
   const flowFactor = deepFlowMinutes / Math.max(1, totalMinutes);
   const rawConsistency = 25 * (0.5 * sessionFactor + 0.5 * flowFactor);
 
