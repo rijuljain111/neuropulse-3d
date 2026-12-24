@@ -4,6 +4,10 @@ import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { BRAIN_REGION_LIST, BRAIN_REGIONS } from '../../data/brainAtlas';
 import type { BrainRegionId, RegionNeuroState } from '../../types/neuro';
+import {
+  getRegionColorPalette,
+  HEMISPHERE_SHELL_COLORS,
+} from '../../utils/brainColors';
 import { getProceduralBrainFallback } from '../../utils/proceduralBrainFallback';
 
 export interface BrainModelProps {
@@ -125,16 +129,35 @@ function BrainMeshesView({
     return new Set<BrainRegionId>(sorted.map((item) => item.id));
   }, [regionStates]);
 
-  const fresnelMaterial = useMemo(
+  const leftFresnelMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: FRESNEL_VERTEX_SHADER,
         fragmentShader: FRESNEL_FRAGMENT_SHADER,
         uniforms: {
-          uRimColor: { value: new THREE.Color('#a1a1aa') },
-          uCoreColor: { value: new THREE.Color('#18181b') },
-          uPower: { value: 2.6 },
-          uOpacity: { value: 0.28 },
+          uRimColor: { value: new THREE.Color(HEMISPHERE_SHELL_COLORS.left.rimColor) },
+          uCoreColor: { value: new THREE.Color(HEMISPHERE_SHELL_COLORS.left.coreColor) },
+          uPower: { value: 2.5 },
+          uOpacity: { value: HEMISPHERE_SHELL_COLORS.left.rimOpacity },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+        side: THREE.FrontSide,
+      }),
+    [],
+  );
+
+  const rightFresnelMaterial = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: FRESNEL_VERTEX_SHADER,
+        fragmentShader: FRESNEL_FRAGMENT_SHADER,
+        uniforms: {
+          uRimColor: { value: new THREE.Color(HEMISPHERE_SHELL_COLORS.right.rimColor) },
+          uCoreColor: { value: new THREE.Color(HEMISPHERE_SHELL_COLORS.right.coreColor) },
+          uPower: { value: 2.5 },
+          uOpacity: { value: HEMISPHERE_SHELL_COLORS.right.rimOpacity },
         },
         transparent: true,
         depthWrite: false,
@@ -146,9 +169,10 @@ function BrainMeshesView({
 
   useEffect(() => {
     return () => {
-      fresnelMaterial.dispose();
+      leftFresnelMaterial.dispose();
+      rightFresnelMaterial.dispose();
     };
-  }, [fresnelMaterial]);
+  }, [leftFresnelMaterial, rightFresnelMaterial]);
 
   useEffect(() => {
     document.body.style.cursor = hoveredRegionId ? 'pointer' : 'auto';
@@ -231,39 +255,50 @@ function BrainMeshesView({
       onPointerMove={handlePointerMove}
       onPointerOut={handlePointerOut}
     >
-      {/* Matte dark architectural cortical shell with subtle neutral silver rim */}
-      {geometries.shells.map(({ name, geometry }) => (
-        <group key={name}>
-          <mesh name={name} geometry={geometry} raycast={NOOP_RAYCAST} renderOrder={4}>
-            <meshPhysicalMaterial
-              color="#1b1d22"
-              opacity={0.44}
-              transparent
-              depthWrite={false}
-              roughness={0.62}
-              metalness={0.08}
-              clearcoat={0.18}
-              clearcoatRoughness={0.55}
-              side={THREE.FrontSide}
+      {/* Dual-hemisphere dark architectural cortical shells (Left = Blue, Right = Green) */}
+      {geometries.shells.map(({ name, geometry }) => {
+        const isRight = name.toLowerCase().includes('right');
+        const shellColors = isRight
+          ? HEMISPHERE_SHELL_COLORS.right
+          : HEMISPHERE_SHELL_COLORS.left;
+        return (
+          <group key={name}>
+            <mesh name={name} geometry={geometry} raycast={NOOP_RAYCAST} renderOrder={4}>
+              <meshPhysicalMaterial
+                color={shellColors.baseColor}
+                opacity={0.44}
+                transparent
+                depthWrite={false}
+                roughness={0.62}
+                metalness={0.08}
+                clearcoat={0.18}
+                clearcoatRoughness={0.55}
+                side={THREE.FrontSide}
+              />
+            </mesh>
+            <mesh
+              name={`${name}_fresnel`}
+              geometry={geometry}
+              material={isRight ? rightFresnelMaterial : leftFresnelMaterial}
+              raycast={NOOP_RAYCAST}
+              renderOrder={5}
             />
-          </mesh>
-          <mesh
-            name={`${name}_fresnel`}
-            geometry={geometry}
-            material={fresnelMaterial}
-            raycast={NOOP_RAYCAST}
-            renderOrder={5}
-          />
-        </group>
-      ))}
+          </group>
+        );
+      })}
 
-      {/* Ultra-subtle internal anatomical tint (never solid neon hemisphere paint) */}
+      {/* Subtle internal anatomical tint colored by hemisphere (positive) or rose (negative) */}
       {BRAIN_REGION_LIST.map((region) => {
         const geometry = geometries.regions[region.id];
         if (!geometry) return null;
 
         const isFocal = activeFocalIds.has(region.id);
-        const activation = regionStates[region.id]?.currentActivation ?? 0;
+        const state = regionStates[region.id];
+        const activation = state?.currentActivation ?? 0;
+        const palette = getRegionColorPalette(
+          region.hemisphere,
+          state?.activationPolarity ?? 'positive',
+        );
 
         return (
           <mesh
@@ -274,15 +309,15 @@ function BrainMeshesView({
             renderOrder={region.isSubcortical ? 2 : 3}
           >
             <meshStandardMaterial
-              color={isFocal ? '#a7f3d0' : '#27272a'}
-              emissive={isFocal ? '#6ee7b7' : '#000000'}
-              emissiveIntensity={isFocal ? 0.08 + activation * 0.14 : 0}
+              color={isFocal ? palette.meshColor : '#27272a'}
+              emissive={isFocal ? palette.emissiveColor : '#000000'}
+              emissiveIntensity={isFocal ? 0.1 + activation * 0.18 : 0}
               roughness={0.75}
               metalness={0.05}
               transparent
               opacity={
                 isFocal
-                  ? 0.08 + activation * 0.12
+                  ? 0.1 + activation * 0.14
                   : region.isSubcortical
                     ? 0.14
                     : 0.0
@@ -297,9 +332,14 @@ function BrainMeshesView({
       {BRAIN_REGION_LIST.map((region) => {
         const isFocal = activeFocalIds.has(region.id);
         if (!isFocal) return null;
-        const activation = regionStates[region.id]?.currentActivation ?? 0;
+        const state = regionStates[region.id];
+        const activation = state?.currentActivation ?? 0;
         const isSelected = selectedRegionId === region.id;
-        const coreColor = new THREE.Color('#d1fae5').multiplyScalar(
+        const palette = getRegionColorPalette(
+          region.hemisphere,
+          state?.activationPolarity ?? 'positive',
+        );
+        const coreColor = new THREE.Color(palette.coreColor).multiplyScalar(
           1.15 + activation * 0.35 + (isSelected ? 0.25 : 0),
         );
 
@@ -335,9 +375,9 @@ function BrainMeshesView({
               renderOrder={5}
             >
               <meshBasicMaterial
-                color="#6ee7b7"
+                color={palette.haloColor}
                 transparent
-                opacity={0.06 + activation * 0.12}
+                opacity={0.08 + activation * 0.14}
                 depthWrite={false}
                 blending={THREE.AdditiveBlending}
               />

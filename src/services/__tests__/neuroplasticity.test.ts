@@ -259,7 +259,38 @@ describe('neuroplasticity engine & persistence', () => {
         ACTIVITY_PRESETS.creative_writing.mapping,
       );
       expect(preview.mpfc_dmn.currentActivation).toBeGreaterThan(0.9);
+      expect(preview.mpfc_dmn.activationPolarity).toBe('positive');
       expect(preview.mpfc_dmn.synapticStrength).toBe(0.15);
+    });
+
+    it('tags negative sessions with negative activationPolarity without boosting LTP or Focus Score', () => {
+      const now = new Date('2026-12-24T18:00:00.000Z');
+      const negSession: ActivitySession = {
+        ...makeSession('neg-1', 'Screen Time', 60, 'low', '2026-12-24'),
+        timestamp: now.toISOString(),
+        polarity: 'negative',
+      };
+
+      const states = computeRegionStates([negSession], [negSession], null, {
+        now,
+      });
+      const activeNegRegions = Object.values(states).filter(
+        (s) => s.currentActivation > 0,
+      );
+      expect(activeNegRegions.length).toBeGreaterThan(0);
+      for (const regionState of activeNegRegions) {
+        expect(regionState.activationPolarity).toBe('negative');
+        expect(regionState.synapticStrength).toBe(0.15);
+      }
+
+      const pathways = computePathwayStates(states);
+      const activePathways = Object.values(pathways).filter((p) => p.active);
+      for (const pw of activePathways) {
+        expect(pw.polarity).toBe('negative');
+      }
+
+      const tel = computeTelemetry([negSession], [negSession], now);
+      expect(tel.overallScore).toBe(0);
     });
   });
 });

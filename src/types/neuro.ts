@@ -248,6 +248,7 @@ export interface RegionNeuroState {
   regionId: BrainRegionId;
   synapticStrength: number; // Cumulative LTP [0.15 .. 3.0]
   currentActivation: number; // Active view weight [0 .. 1]
+  activationPolarity?: 'positive' | 'negative' | 'none';
   sessionCount: number;
   rationale: string;
 }
@@ -256,6 +257,7 @@ export interface PathwayNeuroState {
   pathwayId: string;
   strength: number; // [0.15 .. 2.5]
   active: boolean;
+  polarity?: 'positive' | 'negative' | 'none';
   pulseSpeed: number;
 }
 

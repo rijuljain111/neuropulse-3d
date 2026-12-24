@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BRAIN_REGIONS, NEURAL_PATHWAYS } from '../../data/brainAtlas';
 import type { NeuralPathway, PathwayNeuroState } from '../../types/neuro';
+import { getPathwayColor } from '../../utils/brainColors';
 
 export interface NeuralPathwaysProps {
   pathwayStates: Record<string, PathwayNeuroState>;
@@ -85,13 +86,23 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
     );
   }
 
+  const pathColors = useMemo(
+    () =>
+      getPathwayColor(
+        BRAIN_REGIONS[pathway.from].hemisphere,
+        BRAIN_REGIONS[pathway.to].hemisphere,
+        state?.polarity ?? 'positive',
+      ),
+    [pathway.from, pathway.to, state?.polarity],
+  );
+
   return (
     <group name={`pathway_${pathway.id}`}>
       <mesh geometry={tubeGeometry} raycast={NOOP_RAYCAST} renderOrder={2}>
         <meshBasicMaterial
-          color="#a7f3d0"
+          color={pathColors.tube}
           transparent
-          opacity={Math.min(0.42, 0.18 + strength * 0.08)}
+          opacity={Math.min(0.45, 0.2 + strength * 0.08)}
           depthWrite={false}
         />
       </mesh>
@@ -107,7 +118,7 @@ function PathwayItem({ pathway, state, index, isFocusTimerRunning }: PathwayItem
           renderOrder={3}
         >
           <meshBasicMaterial
-            color="#f4f4f5"
+            color={pathColors.impulse}
             transparent
             opacity={0.85}
             depthWrite={false}

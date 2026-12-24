@@ -6,6 +6,7 @@ import type {
   NeuroTelemetry,
   RegionNeuroState,
 } from '../../types/neuro';
+import { getRegionColorPalette } from '../../utils/brainColors';
 import { BalanceGraph } from './BalanceGraph';
 import { SparklineChart } from './SparklineChart';
 
@@ -32,11 +33,21 @@ export function TelemetryPanel({
     .filter((s) => s.currentActivation > 0.05)
     .sort((a, b) => b.currentActivation - a.currentActivation)
     .slice(0, 4)
-    .map((s) => ({
-      id: s.regionId,
-      label: BRAIN_REGIONS[s.regionId].shortName,
-      pct: Math.round(s.currentActivation * 100),
-    }));
+    .map((s) => {
+      const region = BRAIN_REGIONS[s.regionId];
+      const palette = getRegionColorPalette(
+        region.hemisphere,
+        s.activationPolarity ?? 'positive',
+      );
+      return {
+        id: s.regionId,
+        label: region.shortName,
+        pct: Math.round(s.currentActivation * 100),
+        isNegative: s.activationPolarity === 'negative',
+        dotClass: palette.dotClass,
+        chipClass: palette.chipClass,
+      };
+    });
 
   const netSign = accuracy.todayNetMinutes >= 0 ? '+' : '';
   const totalToday =
@@ -161,32 +172,51 @@ export function TelemetryPanel({
             {activeShortNames.map((item) => (
               <span
                 key={item.id}
-                className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 font-mono text-[10px] text-emerald-200"
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${item.chipClass}`}
               >
-                <span className="h-1 w-1 rounded-full bg-emerald-300" />
-                {item.label} {item.pct}%
+                <span className={`h-1.5 w-1.5 rounded-full ${item.dotClass}`} />
+                {item.label} {item.isNegative ? '−' : ''}
+                {item.pct}%
               </span>
             ))}
           </div>
         )}
 
-        <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-zinc-500">
-          <span data-testid="hemisphere-left-pct">
+        <div className="mt-2.5 flex items-center justify-between font-mono text-[10px]">
+          <span data-testid="hemisphere-left-pct" className="text-sky-300">
             L {hemisphereBalance.leftPct}%
           </span>
-          <span data-testid="hemisphere-right-pct">
+          <span data-testid="hemisphere-right-pct" className="text-emerald-300">
             R {hemisphereBalance.rightPct}%
           </span>
         </div>
-        <div className="mt-1 flex h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div className="mt-1 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
           <div
-            className="h-full bg-zinc-300 transition-all duration-500"
+            className="h-full bg-sky-400 transition-all duration-500"
             style={{ width: `${hemisphereBalance.leftPct}%` }}
           />
           <div
-            className="h-full bg-zinc-600 transition-all duration-500"
+            className="h-full bg-emerald-400 transition-all duration-500"
             style={{ width: `${hemisphereBalance.rightPct}%` }}
           />
+        </div>
+
+        <div
+          data-testid="brain-color-legend"
+          className="mt-2 flex flex-wrap items-center gap-2.5 font-mono text-[9px] text-zinc-400"
+        >
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+            Left (+)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            Right (+)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+            Negative (−)
+          </span>
         </div>
       </div>
 

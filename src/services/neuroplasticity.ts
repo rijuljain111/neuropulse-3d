@@ -219,25 +219,28 @@ export function computeRegionStates(
   for (const region of BRAIN_REGION_LIST) {
     const id = region.id;
     let currentActivation = 0;
+    let activationPolarity: 'positive' | 'negative' | 'none' = 'none';
     let rationale = region.description;
 
     if (previewMapping) {
       const previewWeight = previewMapping.regionWeights?.[id] ?? 0;
       if (previewWeight > 0 && Number.isFinite(previewWeight)) {
         currentActivation = clamp(previewWeight, 0, 1);
+        activationPolarity = 'positive';
         rationale =
           previewMapping.regionRationales?.[id]?.trim() || region.description;
       }
     } else {
       let bestWeight = 0;
       for (const session of inspectedSessions) {
-        if (session.polarity === 'negative') continue;
         const rawW = session.mapping?.regionWeights?.[id] ?? 0;
         if (rawW <= 0 || !Number.isFinite(rawW)) continue;
         const decay = ignoreDecay ? 1 : computeSessionDecayFactor(session, now);
         const w = rawW * decay;
         if (w > bestWeight) {
           bestWeight = w;
+          activationPolarity =
+            session.polarity === 'negative' ? 'negative' : 'positive';
           const r = session.mapping?.regionRationales?.[id];
           if (typeof r === 'string' && r.trim().length > 0) {
             rationale = r.trim();
@@ -245,12 +248,16 @@ export function computeRegionStates(
         }
       }
       currentActivation = clamp(bestWeight, 0, 1);
+      if (currentActivation <= 0) {
+        activationPolarity = 'none';
+      }
     }
 
     states[id] = {
       regionId: id,
       synapticStrength: strengths[id],
       currentActivation,
+      activationPolarity,
       sessionCount: counts[id],
       rationale,
     };
@@ -274,6 +281,15 @@ export function computePathwayStates(
 
     const strength = Math.min(MAX_PATHWAY_STRENGTH, Math.sqrt(sU * sV));
     const active = actU >= 0.25 && actV >= 0.25;
+    const isNegative =
+      active &&
+      (fromState?.activationPolarity === 'negative' ||
+        toState?.activationPolarity === 'negative');
+    const polarity: 'positive' | 'negative' | 'none' = !active
+      ? 'none'
+      : isNegative
+        ? 'negative'
+        : 'positive';
     const avgActivation = (actU + actV) * 0.5;
     const pulseSpeed = active
       ? 0.24 + avgActivation * 0.48 + Math.min(strength, MAX_PATHWAY_STRENGTH) * 0.04
@@ -283,6 +299,7 @@ export function computePathwayStates(
       pathwayId: pathway.id,
       strength,
       active,
+      polarity,
       pulseSpeed,
     };
   }
@@ -341,7 +358,11 @@ export function computeTelemetry(
 ): NeuroTelemetry {
   const sparkline = buildSparkline(allSessions, now);
 
-  if (inspectedSessions.length === 0) {
+  const positiveInspected = inspectedSessions.filter(
+    (s) => s.polarity !== 'negative',
+  );
+
+  if (positiveInspected.length === 0) {
     return {
       overallScore: 0,
       scoreBreakdown: {
@@ -366,10 +387,6 @@ export function computeTelemetry(
   let effectiveMinutes = 0;
 
   const regionAccum = new Map<BrainRegionId, number>();
-
-  const positiveInspected = inspectedSessions.filter(
-    (s) => s.polarity !== 'negative',
-  );
 
   for (const session of positiveInspected) {
     const mins = Math.max(0, session.durationMinutes);
