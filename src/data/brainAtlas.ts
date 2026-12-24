@@ -637,8 +637,8 @@ export const CAMERA_PRESETS: Record<
 > = {
   connectome: {
     label: 'Connectome View',
-    position: [2.3, 0.85, 2.75],
-    target: [0, 0.05, -0.05],
+    position: [2.55, 0.92, 3.1],
+    target: [0, -0.06, -0.1],
   },
   frontal: {
     label: 'Frontal',

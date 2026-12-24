@@ -6,6 +6,7 @@ import type {
   PathwayNeuroState,
   RegionNeuroState,
 } from '../../types/neuro';
+import { BrainBase } from './BrainBase';
 import { BrainModel } from './BrainModel';
 import { CameraRig } from './CameraRig';
 import { NeuralPathways } from './NeuralPathways';
@@ -66,6 +67,8 @@ export function BrainScene({
           pathwayStates={pathwayStates}
           isFocusTimerRunning={isFocusTimerRunning}
         />
+
+        <BrainBase regionStates={regionStates} />
 
         <CameraRig
           cameraPreset={cameraPreset}
